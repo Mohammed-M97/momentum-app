@@ -207,9 +207,24 @@ export default function App({ onLogout }) {
 
   /* --- mutation helpers: one function per mutation = one API call each -- */
 
-  /* API WIRED: POST /tasks */
-  const addTask = async (t) => {
+  /* Wraps every API mutation so the save pill reflects server requests.
+     401 is skipped: api.js already clears the token and sends the user
+     back to the login screen. */
+  const track = async (fn) => {
+    report({ state: "saving" });
     try {
+      await fn();
+      report({ state: "saved" });
+      return true;
+    } catch (err) {
+      if (err.status !== 401) report({ state: "error", message: err.message });
+      return false;
+    }
+  };
+
+  /* API WIRED: POST /tasks */
+  const addTask = (t) =>
+    track(async () => {
       const created = await post("/tasks", {
         title: t.title,
         date: t.date ?? null,
@@ -218,24 +233,21 @@ export default function App({ onLogout }) {
         goalId: t.goalId ?? null,
       });
       setTasks((p) => p.concat([created]));
-    } catch (err) {
-      console.error("addTask failed:", err.message);
-    }
-  };
+    });
+
   /* API WIRED: PUT /tasks/:id  { done } */
-  const toggleTask = async (id) => {
+  const toggleTask = (id) => {
     const task = tasks.find((t) => t.id === id);
     if (!task) return;
-    try {
+    return track(async () => {
       const updated = await put(`/tasks/${id}`, { done: !task.done });
       setTasks((p) => p.map((t) => (t.id === id ? updated : t)));
-    } catch (err) {
-      console.error("toggleTask failed:", err.message);
-    }
+    });
   };
+
   /* API WIRED: PUT /tasks/:id  (full edit) */
-  const saveTask = async (task) => {
-    try {
+  const saveTask = (task) =>
+    track(async () => {
       const updated = await put(`/tasks/${task.id}`, {
         title: task.title,
         date: task.date ?? null,
@@ -245,19 +257,14 @@ export default function App({ onLogout }) {
       });
       setTasks((p) => p.map((t) => (t.id === task.id ? updated : t)));
       setTaskModal(null);
-    } catch (err) {
-      console.error("saveTask failed:", err.message);
-    }
-  };
+    });
+
   /* API WIRED: DELETE /tasks/:id  (server sets deletedAt) */
-  const softDeleteTask = async (id) => {
-    try {
+  const softDeleteTask = (id) =>
+    track(async () => {
       await del(`/tasks/${id}`);
       setTasks((p) => p.filter((t) => t.id !== id));
-    } catch (err) {
-      console.error("softDeleteTask failed:", err.message);
-    }
-  };
+    });
 
   const askDeleteTask = (task) =>
     setConfirm({
@@ -271,7 +278,7 @@ export default function App({ onLogout }) {
     });
 
   /* API WIRED: POST /goals or PUT /goals/:id */
-  const saveGoal = async (draft) => {
+  const saveGoal = (draft) => {
     const payload = {
       title: draft.title,
       why: draft.why,
@@ -279,7 +286,7 @@ export default function App({ onLogout }) {
       targetDate: draft.targetDate ?? null,
       categoryId: draft.categoryId ?? null,
     };
-    try {
+    return track(async () => {
       if (goalModal && goalModal.goal) {
         const id = goalModal.goal.id;
         const updated = await put(`/goals/${id}`, payload);
@@ -289,20 +296,15 @@ export default function App({ onLogout }) {
         setGoals((p) => p.concat([created]));
       }
       setGoalModal(null);
-    } catch (error) {
-      console.error("saveGoal failed:", error.message);
-    }
+    });
   };
 
   /* API WIRED: PUT /goals/:id  { status } */
-  const setStatus = async (id, status) => {
-    try {
+  const setStatus = (id, status) =>
+    track(async () => {
       const updated = await put(`/goals/${id}`, { status });
       setGoals((p) => p.map((g) => (g.id === id ? updated : g)));
-    } catch (error) {
-      console.error("setStatus failed:", error.message);
-    }
-  };
+    });
 
   const askDeleteGoal = (goal) => {
     const linked = tasks.filter((t) => alive(t) && t.goalId === goal.id).length;
@@ -318,13 +320,11 @@ export default function App({ onLogout }) {
       onConfirm: async (alsoTasks) => {
         setConfirm(null);
 
-        try {
+        await track(async () => {
           const mode = alsoTasks ? "delete" : "unlink";
           await del(`/goals/${goal.id}?tasks=${mode}`);
           setGoals((p) => p.filter((g) => g.id !== goal.id));
-        } catch (err) {
-          console.error("deleteGoal failed:", err.message);
-        }
+        });
 
         try {
           const fresh = await get("/tasks");
@@ -501,6 +501,7 @@ export default function App({ onLogout }) {
               className={"save-pill " + saveStatus.state}
               role="status"
               aria-live="polite"
+              title={saveStatus.message}
             >
               {statusText}
             </span>

@@ -10,7 +10,14 @@ import { alive, touch } from "../lib/entities.js";
 import { todayStr, tomorrowStr, shiftDate, relativeLabel } from "../lib/dates.js";
 import { useI18n } from "../lib/i18n.js";
 import { Segmented, EmptyState, Modal, Field } from "../components/ui.jsx";
-import { IconPlus, IconLeft, IconRight, IconEdit, IconTrash, IconCheck } from "../components/icons.jsx";
+import {
+  IconPlus,
+  IconLeft,
+  IconRight,
+  IconEdit,
+  IconTrash,
+  IconCheck,
+} from "../components/icons.jsx";
 
 export function TasksView({ tasks, goals, categories, onAdd, onToggle, onEdit, onDelete, autoFocusAdd, onAutoFocused }) {
   const { t } = useI18n();
@@ -29,19 +36,30 @@ export function TasksView({ tasks, goals, categories, onAdd, onToggle, onEdit, o
     if (onAutoFocused) onAutoFocused();
   }, [autoFocusAdd, onAutoFocused]);
 
-  const activeDate = bucket === "today" ? todayStr()
-    : bucket === "tomorrow" ? tomorrowStr()
-    : bucket === "date" ? customDate : null;
+  const activeDate =
+    bucket === "today"
+      ? todayStr()
+      : bucket === "tomorrow"
+        ? tomorrowStr()
+        : bucket === "date"
+          ? customDate
+          : null;
 
   const list = tasks.filter((x) => alive(x) && (activeDate === null ? x.date === null : x.date === activeDate));
   const heading = activeDate === null ? t("tasks.backlog") : relativeLabel(activeDate, t);
   const headingLower = heading.toLowerCase();
 
-  const submit = () => {
+  const submit = async () => {
     const title = draft.trim();
     if (!title) return;
-    onAdd({ title, date: activeDate, effort, goalId: goalId || null });
     setDraft("");
+    const ok = await onAdd({
+      title,
+      date: activeDate,
+      effort,
+      goalId: goalId || null,
+    });
+    if (!ok) setDraft(title);
   };
 
   return (
@@ -130,15 +148,24 @@ export function TasksView({ tasks, goals, categories, onAdd, onToggle, onEdit, o
 export function TaskModal({ task, goals, onSave, onClose }) {
   const { t } = useI18n();
   const [d, setD] = useState({
-    title: task.title, effort: task.effort, goalId: task.goalId || "",
-    schedule: task.date === null ? "backlog" : "date", date: task.date || todayStr(),
+    title: task.title,
+    effort: task.effort,
+    goalId: task.goalId || "",
+    schedule: task.date === null ? "backlog" : "date",
+    date: task.date || todayStr(),
   });
   const set = (k, v) => setD((p) => ({ ...p, [k]: v }));
   const save = () => {
     const title = d.title.trim();
     if (!title) return;
-    onSave(touch(task, { title, effort: d.effort, goalId: d.goalId || null,
-      date: d.schedule === "backlog" ? null : d.date }));
+    onSave(
+      touch(task, {
+        title,
+        effort: d.effort,
+        goalId: d.goalId || null,
+        date: d.schedule === "backlog" ? null : d.date,
+      }),
+    );
   };
   return (
     <Modal title={t("tasks.editTitle")} onClose={onClose} labelledBy="task-modal-title"
@@ -149,7 +176,10 @@ export function TaskModal({ task, goals, onSave, onClose }) {
       <Field label={t("tasks.task")} htmlFor="t-title">
         <input id="t-title" className="inp full" value={d.title}
           onChange={(e) => set("title", e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+          }}
+        />
       </Field>
       <div className="grid-2">
         <Field label={t("tasks.effortLabel")} htmlFor="t-effort">
